@@ -93,10 +93,40 @@
   animation: float-up-fade 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes loader-bell-ring {
+  0%, 100% { transform: rotate(0deg); }
+  18% { transform: rotate(18deg); }
+  36% { transform: rotate(-16deg); }
+  54% { transform: rotate(10deg); }
+  72% { transform: rotate(-8deg); }
+}
+
+.animate-bell-ring {
+  transform-origin: top center;
+  animation: loader-bell-ring 1.2s ease-in-out infinite;
+}
+
+@keyframes screen-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-screen-in {
+  animation: screen-fade-in 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-danger-pulse,
   .animate-stamp-slam,
-  .animate-float-up {
+  .animate-float-up,
+  .animate-bell-ring,
+  .animate-screen-in {
     animation: none !important;
   }
 }

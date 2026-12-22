@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
-  CircleHelp,
   GraduationCap,
   MessageSquareText,
-  Play,
-  Trophy,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import {
   playBellChime,
@@ -21,9 +16,11 @@ import {
   setSoundMuted,
 } from './audio/sound';
 import { HelpModal } from './components/HelpModal';
+import { HomeScreen } from './components/HomeScreen';
 import { HookSequence } from './components/HookSequence';
 import { HudOverlay } from './components/HudOverlay';
 import { LectureModal } from './components/LectureModal';
+import { LoadingScreen } from './components/LoadingScreen';
 import { NightChoiceModal } from './components/NightChoiceModal';
 import { PhoneDrawer } from './components/PhoneDrawer';
 import { ResultScreen } from './components/ResultScreen';
@@ -35,7 +32,6 @@ import {
   applyNightDecisionToState,
   createInitialState,
   evaluateEnding,
-  formatProjectUnits,
   getBunkMeter,
   getNextSlot,
   getTimetableSlot,
@@ -60,12 +56,14 @@ export default function App() {
     return createInitialState(muted);
   });
 
+  const [loading, setLoading] = useState(true);
   const [timerRemaining, setTimerRemaining] = useState(BELL_TIMER_SECONDS);
   const [asleepBanner, setAsleepBanner] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState<'rules' | 'controls'>('rules');
   const [timetableOpen, setTimetableOpen] = useState(false);
   const [phoneToast, setPhoneToast] = useState<string | null>(null);
+  const handleLoaderDone = useCallback(() => setLoading(false), []);
 
   const canvasRef = useRef<PhaserCanvasHandle | null>(null);
   const feedbackSeq = useRef(1);
@@ -550,75 +548,7 @@ export default function App() {
             onWalkComplete={handleWalkComplete}
           />
 
-          {/* Title overlay directly over animated dawn campus */}
-          {game.phase === 'title' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-gradient-to-b from-[#14213d]/25 via-[#14213d]/10 to-[#14213d]/45 p-4 text-center">
-              <div className="rounded-2xl bg-[#faf8f4]/94 backdrop-blur-xs border border-[#d8d1c4] shadow-xl px-6 py-6 sm:px-10 sm:py-8 max-w-md w-full">
-                <p className="text-xs font-semibold text-[#b45309] mb-1">
-                  Can you skip this one?
-                </p>
-                <h1 className="font-display text-4xl sm:text-5xl font-bold text-[#14213d] leading-tight text-balance">
-                  ONE MORE BUNK
-                </h1>
-                <p className="mt-2.5 text-sm text-[#334155]">
-                  Hold 75% attendance across 4 subjects and ship your project by Friday.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={handleStartFromTitle}
-                  className="mt-6 w-full inline-flex items-center justify-center gap-2 px-8 py-4 min-h-[54px] rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white font-display font-bold text-xl shadow-md transition-colors cursor-pointer"
-                >
-                  <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-                  <span>PLAY</span>
-                </button>
-
-                <div className="mt-3 flex items-center justify-center gap-4 text-xs font-semibold text-[#525d73]">
-                  <button
-                    type="button"
-                    onClick={() => openHelp('rules')}
-                    className="inline-flex items-center gap-1 hover:text-[#14213d] transition-colors cursor-pointer"
-                  >
-                    <CircleHelp className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>How to Play</span>
-                  </button>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={() => openHelp('controls')}
-                    className="hover:text-[#14213d] transition-colors cursor-pointer"
-                  >
-                    Controls
-                  </button>
-                  <span aria-hidden="true">·</span>
-                  <button
-                    type="button"
-                    onClick={toggleMute}
-                    className="inline-flex items-center gap-1 hover:text-[#14213d] transition-colors cursor-pointer"
-                  >
-                    {game.muted ? (
-                      <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-                    ) : (
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    )}
-                    <span>{game.muted ? 'Muted' : 'Sound'}</span>
-                  </button>
-                </div>
-
-                {playerStats.runs > 0 && (
-                  <p className="mt-3 pt-3 border-t border-[#ece7dc] inline-flex items-center gap-1.5 text-[11px] text-[#525d73]">
-                    <Trophy className="w-3.5 h-3.5 text-[#d97706]" aria-hidden="true" />
-                    <span>
-                      {playerStats.wins}/{playerStats.runs} wins
-                      {playerStats.bestProject > 0
-                        ? ` · Best ${formatProjectUnits(playerStats.bestProject)}/6`
-                        : ''}
-                    </span>
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
+          {/* Full Home Screen rendered above the viewport so campus fills the background */}
 
           {/* Subtle toast when new phone chat message arrives */}
           {phoneToast && game.phase === 'playing' && !anyOverlayOpen && (
@@ -748,12 +678,25 @@ export default function App() {
         onClose={() => setTimetableOpen(false)}
       />
 
-      {/* How to play & controls guide (pauses timer) */}
+      {/* Full Home Screen with How to Play & Controls compulsorily visible */}
+      {game.phase === 'title' && (
+        <HomeScreen
+          muted={game.muted}
+          stats={playerStats}
+          onPlay={handleStartFromTitle}
+          onToggleMute={toggleMute}
+        />
+      )}
+
+      {/* How to play & controls guide (pauses timer during play) */}
       <HelpModal
         open={helpOpen}
         initialTab={helpTab}
         onClose={() => setHelpOpen(false)}
       />
+
+      {/* Animated campus loader splash on initial load */}
+      {loading && <LoadingScreen onDone={handleLoaderDone} />}
     </div>
   );
 }
