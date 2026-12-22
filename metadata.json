@@ -1,0 +1,6 @@
+{
+  "name": "One More Bunk",
+  "description": "A 2.5D campus time-management game about holding 75% attendance while shipping your Friday project.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
