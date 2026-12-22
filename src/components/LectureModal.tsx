@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DoorOpen, MessageCircleWarning, UserCheck } from 'lucide-react';
 import { LECTURE_MOMENT_SECONDS } from '../logic/constants';
 import type { SubjectId } from '../logic/types';
@@ -19,17 +19,17 @@ export function LectureModal({
   const [remaining, setRemaining] = useState(LECTURE_MOMENT_SECONDS);
   const decidedRef = useRef(false);
 
-  const safeStay = () => {
+  const safeStay = useCallback(() => {
     if (decidedRef.current) return;
     decidedRef.current = true;
     onStay();
-  };
+  }, [onStay]);
 
-  const safeSneakOut = () => {
+  const safeSneakOut = useCallback(() => {
     if (decidedRef.current) return;
     decidedRef.current = true;
     onSneakOut();
-  };
+  }, [onSneakOut]);
 
   useEffect(() => {
     const start = performance.now();
@@ -40,14 +40,25 @@ export function LectureModal({
       setRemaining(left);
       if (elapsed >= durationMs) {
         window.clearInterval(interval);
-        if (!decidedRef.current) {
-          decidedRef.current = true;
-          onStay();
-        }
+        safeStay();
       }
     }, 50);
     return () => window.clearInterval(interval);
-  }, [onStay]);
+  }, [safeStay]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 's' || e.key === 'S' || e.key === 'Enter') {
+        e.preventDefault();
+        safeStay();
+      } else if (e.key === 'e' || e.key === 'E' || e.key === ' ') {
+        e.preventDefault();
+        safeSneakOut();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [safeStay, safeSneakOut]);
 
   const pct = (remaining / LECTURE_MOMENT_SECONDS) * 100;
 
@@ -55,6 +66,7 @@ export function LectureModal({
     <div
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#14213d]/45 p-4"
       role="dialog"
+      aria-modal="true"
       aria-label={`${subject} lecture choice`}
     >
       <div className="w-full max-w-sm rounded-2xl bg-[#faf8f4] border border-[#d8d1c4] shadow-xl p-5">
@@ -94,6 +106,7 @@ export function LectureModal({
           >
             <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Stay</span>
+            <span className="hidden sm:inline text-[11px] opacity-80 font-mono-num">[S]</span>
           </button>
           <button
             type="button"
@@ -102,6 +115,7 @@ export function LectureModal({
           >
             <DoorOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Sneak out</span>
+            <span className="hidden sm:inline text-[11px] opacity-90 font-mono-num">[E]</span>
           </button>
         </div>
         <p className="mt-2.5 text-center text-[11px] text-[#525d73]">

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Calculator,
@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   RotateCcw,
   Share2,
+  Trophy,
 } from 'lucide-react';
 import { DAY_NAMES, PROJECT_GOAL, SUBJECT_ORDER } from '../logic/constants';
 import {
@@ -15,6 +16,11 @@ import {
   getBunkMeter,
   getEndingStampText,
 } from '../logic/rules';
+import {
+  computeRunSummaryStats,
+  recordRunStats,
+  type PlayerStats,
+} from '../logic/stats';
 import type {
   AttendanceMap,
   BellHistoryEntry,
@@ -40,9 +46,15 @@ export function ResultScreen({
 }: ResultScreenProps) {
   const [copied, setCopied] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
+  const [stats, setStats] = useState<PlayerStats | null>(null);
+
+  useEffect(() => {
+    setStats(recordRunStats(ending, project));
+  }, [ending, project]);
 
   const stamp = getEndingStampText(ending);
   const mistake = analyzeBiggestMistake(history, attendance, ending);
+  const summary = computeRunSummaryStats(history);
 
   const stampStyle =
     ending === 'SAFE_SHIPPED'
@@ -59,7 +71,6 @@ export function ResultScreen({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Fallback copy via temporary textarea
       const ta = document.createElement('textarea');
       ta.value = text;
       ta.style.position = 'fixed';
@@ -97,14 +108,42 @@ export function ResultScreen({
             {stamp.subtitle}
           </p>
 
-          <p className="mt-2 font-mono-num text-sm font-semibold text-[#14213d]">
-            Project: {formatProjectUnits(project)} / {PROJECT_GOAL} units
-          </p>
+          {/* Compact unboxed run breakdown line */}
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#525d73]">
+            <span className="font-mono-num font-semibold text-[#14213d]">
+              Project {formatProjectUnits(project)}/{PROJECT_GOAL}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{summary.attendedCount} attended</span>
+            <span aria-hidden="true">·</span>
+            <span>{summary.sneakCount} sneaked</span>
+            <span aria-hidden="true">·</span>
+            <span>{summary.libraryCount} library</span>
+            {summary.cancelledSaved && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#15803d] font-semibold">Caught free Thu slot</span>
+              </>
+            )}
+          </div>
 
           {/* One-line biggest mistake / best move */}
           <p className="mt-4 mx-auto max-w-xl text-sm font-medium text-[#14213d] bg-white border border-[#d8d1c4] rounded-xl px-4 py-3">
             {mistake}
           </p>
+
+          {/* Personal record line */}
+          {stats && (
+            <div className="mt-3 inline-flex items-center gap-1.5 text-xs text-[#525d73]">
+              <Trophy className="w-3.5 h-3.5 text-[#d97706]" aria-hidden="true" />
+              <span>
+                Run #{stats.runs} · {stats.wins} wins · Streak {stats.streak}
+                {stats.bestProject > 0
+                  ? ` · Best ${formatProjectUnits(stats.bestProject)}/${PROJECT_GOAL}`
+                  : ''}
+              </span>
+            </div>
+          )}
 
           {/* Final subject summary */}
           <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-left">

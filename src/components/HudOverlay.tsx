@@ -1,7 +1,9 @@
 import {
   AlertTriangle,
   Bell,
+  CalendarDays,
   CheckCircle2,
+  CircleHelp,
   Clock,
   FolderKanban,
   Smartphone,
@@ -31,6 +33,8 @@ interface HudOverlayProps {
   unreadCount: number;
   muted: boolean;
   onOpenPhone: () => void;
+  onOpenTimetable: () => void;
+  onOpenHelp: () => void;
   onToggleMute: () => void;
 }
 
@@ -47,6 +51,8 @@ export function HudOverlay({
   unreadCount,
   muted,
   onOpenPhone,
+  onOpenTimetable,
+  onOpenHelp,
   onToggleMute,
 }: HudOverlayProps) {
   const timerPct = Math.max(0, Math.min(100, (timerRemaining / BELL_TIMER_SECONDS) * 100));
@@ -121,11 +127,16 @@ export function HudOverlay({
           <button
             type="button"
             onClick={onOpenPhone}
-            className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] rounded-lg border border-[#d8d1c4] bg-white hover:bg-[#f4f1ea] text-[#14213d] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#d97706]"
+            className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#d97706] ${
+              unreadCount > 0
+                ? 'border-[#d97706] bg-[#fffbeb] text-[#92400e]'
+                : 'border-[#d8d1c4] bg-white hover:bg-[#f4f1ea] text-[#14213d]'
+            }`}
             aria-label={`Open class group phone chat${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+            title="Class group chat [P]"
           >
-            <Smartphone className="w-4 h-4 text-[#14213d]" aria-hidden="true" />
-            <span className="hidden sm:inline">Phone</span>
+            <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="hidden md:inline">Phone</span>
             {unreadCount > 0 && (
               <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#c81e1e] text-white text-[10px] font-bold font-mono-num leading-none">
                 {unreadCount}
@@ -135,9 +146,30 @@ export function HudOverlay({
 
           <button
             type="button"
+            onClick={onOpenTimetable}
+            className="inline-flex items-center justify-center w-[38px] h-[38px] rounded-lg border border-[#d8d1c4] bg-white hover:bg-[#f4f1ea] text-[#14213d] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d97706]"
+            aria-label="Open week timetable planner"
+            title="Week timetable [T]"
+          >
+            <CalendarDays className="w-4 h-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            className="inline-flex items-center justify-center w-[38px] h-[38px] rounded-lg border border-[#d8d1c4] bg-white hover:bg-[#f4f1ea] text-[#14213d] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d97706]"
+            aria-label="Open how to play and controls"
+            title="How to play & controls [?]"
+          >
+            <CircleHelp className="w-4 h-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleMute}
             className="inline-flex items-center justify-center w-[38px] h-[38px] rounded-lg border border-[#d8d1c4] bg-white hover:bg-[#f4f1ea] text-[#14213d] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#d97706]"
             aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+            title="Mute sound [M]"
           >
             {muted ? (
               <VolumeX className="w-4 h-4" aria-hidden="true" />

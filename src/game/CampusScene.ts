@@ -10,6 +10,7 @@ export interface CampusSceneProps {
   isRollCall: boolean;
   rollCallHint?: string;
   isCancelled: boolean;
+  knowsCancellation: boolean;
   tutorialActive: boolean;
   interactive: boolean;
   lastFeedback: {
@@ -50,6 +51,9 @@ export class CampusScene extends Phaser.Scene {
 
   private skyTint!: Phaser.GameObjects.Rectangle;
   private sunOrb!: Phaser.GameObjects.Arc;
+  private nightStars: Phaser.GameObjects.Arc[] = [];
+  private roofBell!: Phaser.GameObjects.Container;
+  private leaves: { obj: Phaser.GameObjects.Ellipse; speedX: number; speedY: number; phase: number }[] = [];
   private cloudLayer: Phaser.GameObjects.Container[] = [];
   private steamPuffs: Phaser.GameObjects.Arc[] = [];
   private trees: Phaser.GameObjects.Container[] = [];
@@ -108,6 +112,48 @@ export class CampusScene extends Phaser.Scene {
 
     // Tutorial floating arrow pointing to Classroom (Maths)
     this.createTutorialPointer();
+
+    // Swinging brass bell on Classroom roof ridge
+    this.roofBell = this.add.container(364, 92).setDepth(238);
+    const bellG = this.add.graphics();
+    bellG.fillStyle(0xd97706, 1);
+    bellG.lineStyle(1.5, 0x78350f, 1);
+    bellG.fillRoundedRect(-7, 0, 14, 14, { tl: 7, tr: 7, bl: 2, br: 2 });
+    bellG.strokeRoundedRect(-7, 0, 14, 14, { tl: 7, tr: 7, bl: 2, br: 2 });
+    bellG.fillStyle(0xfef08a, 1);
+    bellG.fillCircle(0, 14, 3);
+    this.roofBell.add(bellG);
+
+    // Subtle twinkling stars (visible at night)
+    const starCoords = [
+      [85, 28], [180, 52], [295, 22], [415, 42], [560, 26],
+      [675, 48], [840, 24], [910, 56], [495, 18], [345, 64],
+    ];
+    starCoords.forEach(([sx, sy]) => {
+      const star = this.add.circle(sx, sy, 2, 0xfef3c7, 0).setDepth(905);
+      this.nightStars.push(star);
+    });
+
+    // Gentle drifting courtyard leaves for warm living feel
+    const leafColors = [0xf59e0b, 0xea580c, 0xa3e635, 0xfbbf24];
+    for (let i = 0; i < 6; i++) {
+      const leaf = this.add
+        .ellipse(
+          Math.random() * LOGICAL_WIDTH,
+          140 + Math.random() * 280,
+          7,
+          3.5,
+          leafColors[i % leafColors.length],
+          0.65
+        )
+        .setDepth(850);
+      this.leaves.push({
+        obj: leaf,
+        speedX: 16 + Math.random() * 14,
+        speedY: 10 + Math.random() * 10,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
 
     // Time-of-day overlay tint
     this.skyTint = this.add
@@ -904,7 +950,30 @@ export class CampusScene extends Phaser.Scene {
       );
       if (next.lastFeedback.tone === 'negative') {
         this.cameras.main.shake(220, 0.008);
+      } else if (next.lastFeedback.tone === 'positive') {
+        this.spawnBurstParticles(this.student.x, this.student.y - 24);
       }
+    }
+  }
+
+  private spawnBurstParticles(cx: number, cy: number): void {
+    const colors = [0x15803d, 0xfbbf24, 0xd97706, 0x22c55e, 0xfef3c7];
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+      const dist = 34 + Math.random() * 34;
+      const p = this.add
+        .circle(cx, cy, 3.5 + Math.random() * 2, colors[i % colors.length], 1)
+        .setDepth(945);
+      this.tweens.add({
+        targets: p,
+        x: cx + Math.cos(angle) * dist,
+        y: cy + Math.sin(angle) * dist - 14,
+        alpha: 0,
+        scale: 0.2,
+        duration: 540 + Math.random() * 220,
+        ease: 'Cubic.easeOut',
+        onComplete: () => p.destroy(),
+      });
     }
   }
 
@@ -1005,17 +1074,28 @@ export class CampusScene extends Phaser.Scene {
       this.sunOrb.setPosition(210, 76).setFillStyle(0xfb923c, 0.52);
     }
 
-    // Subject badge above Classroom
-    const badgeColor = state.isRollCall ? 0xfef3c7 : 0xfaf8f4;
-    const strokeColor = state.isRollCall ? 0xd97706 : 0x14213d;
-    const label = `${state.subject}`;
+    // Subject badge above Classroom (reveals CANCELLED only if player read the phone notice!)
+    const showFreeSlot = state.isCancelled && state.knowsCancellation;
+    const badgeColor = showFreeSlot
+      ? 0xf0fdf4
+      : state.isRollCall
+        ? 0xfef3c7
+        : 0xfaf8f4;
+    const strokeColor = showFreeSlot
+      ? 0x15803d
+      : state.isRollCall
+        ? 0xd97706
+        : 0x14213d;
+    const label = showFreeSlot ? `${state.subject} · FREE` : `${state.subject}`;
 
     this.classroomBadgeBg.clear();
+    const bw = showFreeSlot ? 142 : 116;
     this.classroomBadgeBg.fillStyle(badgeColor, 0.96);
-    this.classroomBadgeBg.fillRoundedRect(212, 58, 116, 26, 13);
+    this.classroomBadgeBg.fillRoundedRect(270 - bw / 2, 58, bw, 26, 13);
     this.classroomBadgeBg.lineStyle(2, strokeColor, 1);
-    this.classroomBadgeBg.strokeRoundedRect(212, 58, 116, 26, 13);
+    this.classroomBadgeBg.strokeRoundedRect(270 - bw / 2, 58, bw, 26, 13);
     this.classroomBadgeText.setText(label);
+    this.classroomBadgeText.setColor(showFreeSlot ? '#15803d' : '#14213d');
     this.classroomBadgeText.setPosition(270, 71);
 
     // Tutorial arrow only on Mon Bell 1 tutorial
@@ -1139,6 +1219,33 @@ export class CampusScene extends Phaser.Scene {
     if (this.tutorialArrow.visible) {
       this.tutorialArrow.y = 28 + Math.sin(this.idleTime * 5) * 7;
     }
+
+    // Gentle campus bell sway
+    if (this.roofBell) {
+      const bellSpeed = this.state.phase === 'playing' ? 4.5 : 1.5;
+      const bellAmp = this.state.phase === 'playing' ? 0.14 : 0.04;
+      this.roofBell.rotation = Math.sin(this.idleTime * bellSpeed) * bellAmp;
+    }
+
+    // Night stars twinkle when dark
+    const isNight = this.state.phase === 'night_choice';
+    this.nightStars.forEach((star, idx) => {
+      star.alpha = isNight
+        ? 0.45 + 0.5 * Math.sin(this.idleTime * 2.8 + idx * 1.3)
+        : 0;
+    });
+
+    // Floating sunlit leaves across campus
+    this.leaves.forEach((leaf) => {
+      leaf.obj.x += (leaf.speedX + Math.sin(this.idleTime * 2 + leaf.phase) * 10) * dt;
+      leaf.obj.y += leaf.speedY * dt;
+      leaf.obj.rotation += 1.4 * dt;
+      if (leaf.obj.x > LOGICAL_WIDTH + 20) leaf.obj.x = -20;
+      if (leaf.obj.y > LOGICAL_HEIGHT - 10) {
+        leaf.obj.y = 128;
+        leaf.obj.x = Math.random() * LOGICAL_WIDTH * 0.85;
+      }
+    });
 
     // Student idle & walk animations
     if (this.isWalking) {

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, GraduationCap, Play, Volume2, VolumeX } from 'lucide-react';
+import {
+  BookOpen,
+  CircleHelp,
+  GraduationCap,
+  MessageSquareText,
+  Play,
+  Trophy,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import {
   playBellChime,
   playClick,
@@ -11,12 +20,14 @@ import {
   playVictory,
   setSoundMuted,
 } from './audio/sound';
+import { HelpModal } from './components/HelpModal';
 import { HookSequence } from './components/HookSequence';
 import { HudOverlay } from './components/HudOverlay';
 import { LectureModal } from './components/LectureModal';
 import { NightChoiceModal } from './components/NightChoiceModal';
 import { PhoneDrawer } from './components/PhoneDrawer';
 import { ResultScreen } from './components/ResultScreen';
+import { TimetableModal } from './components/TimetableModal';
 import { PhaserCanvas, type PhaserCanvasHandle } from './game/PhaserCanvas';
 import { BELL_TIMER_SECONDS } from './logic/constants';
 import {
@@ -24,6 +35,7 @@ import {
   applyNightDecisionToState,
   createInitialState,
   evaluateEnding,
+  formatProjectUnits,
   getBunkMeter,
   getNextSlot,
   getTimetableSlot,
@@ -31,6 +43,7 @@ import {
   getVisibleChatMessages,
   type ResolvedBellDecision,
 } from './logic/rules';
+import { loadPlayerStats } from './logic/stats';
 import type { BellDestination, DayIndex, GameState, NightChoice } from './logic/types';
 
 const MUTE_KEY = 'one_more_bunk_muted_v1';
@@ -49,9 +62,16 @@ export default function App() {
 
   const [timerRemaining, setTimerRemaining] = useState(BELL_TIMER_SECONDS);
   const [asleepBanner, setAsleepBanner] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpTab, setHelpTab] = useState<'rules' | 'controls'>('rules');
+  const [timetableOpen, setTimetableOpen] = useState(false);
+  const [phoneToast, setPhoneToast] = useState<string | null>(null);
+
   const canvasRef = useRef<PhaserCanvasHandle | null>(null);
   const feedbackSeq = useRef(1);
   const prevUnreadRef = useRef(0);
+
+  const playerStats = useMemo(() => loadPlayerStats(), [game.phase]);
 
   const slot = useMemo(
     () => getTimetableSlot(game.day, game.bell),
@@ -60,6 +80,8 @@ export default function App() {
 
   const tutorialActive =
     !game.tutorialComplete && game.day === 0 && game.bell === 0;
+
+  const knowsCancellation = game.readMessageIds.includes('wed-dsa-cancel');
 
   const nightAfterDay =
     game.phase === 'night_choice' && game.day < 4
@@ -76,7 +98,7 @@ export default function App() {
     [game]
   );
 
-  // Play gentle phone buzz when a brand-new message unlocks during active play or night choice
+  // Subtle buzz + toast when a new CR/friend message arrives
   useEffect(() => {
     if (
       (game.phase === 'playing' || game.phase === 'night_choice') &&
@@ -84,6 +106,10 @@ export default function App() {
       !game.phoneOpen
     ) {
       playPhoneBuzz();
+      setPhoneToast('New message in CSE-B Group — press [P]');
+      const t = window.setTimeout(() => setPhoneToast(null), 3200);
+      prevUnreadRef.current = unreadCount;
+      return () => window.clearTimeout(t);
     }
     prevUnreadRef.current = unreadCount;
   }, [unreadCount, game.phase, game.phoneOpen]);
@@ -103,6 +129,9 @@ export default function App() {
 
   const openPhone = useCallback(() => {
     playClick();
+    setPhoneToast(null);
+    setTimetableOpen(false);
+    setHelpOpen(false);
     setGame((prev) => {
       const na =
         prev.phase === 'night_choice' && prev.day < 4
@@ -119,6 +148,21 @@ export default function App() {
   const closePhone = useCallback(() => {
     playClick();
     setGame((prev) => ({ ...prev, phoneOpen: false }));
+  }, []);
+
+  const openHelp = useCallback((tab: 'rules' | 'controls' = 'rules') => {
+    playClick();
+    setHelpTab(tab);
+    setTimetableOpen(false);
+    setGame((prev) => ({ ...prev, phoneOpen: false }));
+    setHelpOpen(true);
+  }, []);
+
+  const openTimetable = useCallback(() => {
+    playClick();
+    setHelpOpen(false);
+    setGame((prev) => ({ ...prev, phoneOpen: false }));
+    setTimetableOpen(true);
   }, []);
 
   const commitBellDecision = useCallback(
@@ -183,7 +227,6 @@ export default function App() {
           };
         }
 
-        // Advance to next bell same day
         return {
           ...prev,
           day: nextSlot.day,
@@ -221,9 +264,11 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [game.phase, game.sleepingNextMorning, game.day, game.bell, commitBellDecision]);
 
-  // 8-second bell countdown timer (disabled during tutorial, paused when phone open / walking / asleep)
+  const anyOverlayOpen = game.phoneOpen || helpOpen || timetableOpen;
+
+  // 8-second bell countdown timer (disabled during tutorial, paused when any modal/drawer is open)
   const timerPaused =
-    game.phoneOpen ||
+    anyOverlayOpen ||
     game.phase !== 'playing' ||
     tutorialActive ||
     game.sleepingNextMorning;
@@ -247,7 +292,13 @@ export default function App() {
   const handleSelectDestination = useCallback(
     (destination: BellDestination) => {
       setGame((prev) => {
-        if (prev.phase !== 'playing' || prev.phoneOpen || prev.sleepingNextMorning) {
+        if (
+          prev.phase !== 'playing' ||
+          prev.phoneOpen ||
+          helpOpen ||
+          timetableOpen ||
+          prev.sleepingNextMorning
+        ) {
           return prev;
         }
         const isTut = !prev.tutorialComplete && prev.day === 0 && prev.bell === 0;
@@ -264,7 +315,7 @@ export default function App() {
         };
       });
     },
-    []
+    [helpOpen, timetableOpen]
   );
 
   const handleWalkComplete = useCallback(
@@ -273,15 +324,11 @@ export default function App() {
         commitBellDecision({ type: 'destination', destination: 'library' });
         return;
       }
-
-      // Classroom destination: check if cancelled
       const currentSlot = getTimetableSlot(game.day, game.bell);
       if (currentSlot.isCancelled) {
         commitBellDecision({ type: 'destination', destination: 'classroom' });
         return;
       }
-
-      // Enter 2-second lecture moment (Stay default vs Sneak out)
       setGame((prev) => ({
         ...prev,
         phase: 'lecture',
@@ -336,6 +383,8 @@ export default function App() {
 
   const handleStartFromTitle = useCallback(() => {
     playClick();
+    setHelpOpen(false);
+    setTimetableOpen(false);
     setGame((prev) => ({
       ...createInitialState(prev.muted),
       phase: 'hook',
@@ -353,6 +402,8 @@ export default function App() {
     playClick();
     canvasRef.current?.resetStudent();
     setAsleepBanner(null);
+    setHelpOpen(false);
+    setTimetableOpen(false);
     setGame((prev) => ({
       ...createInitialState(prev.muted),
       phase: 'playing',
@@ -361,7 +412,7 @@ export default function App() {
     setTimerRemaining(BELL_TIMER_SECONDS);
   }, []);
 
-  // Keyboard shortcuts: 1 = Classroom, 2 = Library, P = Phone, M = Mute
+  // Full keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -369,6 +420,17 @@ export default function App() {
       }
       if (e.key === 'm' || e.key === 'M') {
         toggleMute();
+        return;
+      }
+      if (e.key === 'h' || e.key === 'H' || e.key === '?') {
+        if (helpOpen) setHelpOpen(false);
+        else openHelp('rules');
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (helpOpen) setHelpOpen(false);
+        else if (timetableOpen) setTimetableOpen(false);
+        else if (game.phoneOpen) closePhone();
         return;
       }
       if (game.phase === 'title' || game.phase === 'hook' || game.phase === 'result') {
@@ -379,11 +441,16 @@ export default function App() {
         else openPhone();
         return;
       }
-      if (e.key === 'Escape' && game.phoneOpen) {
-        closePhone();
+      if (e.key === 't' || e.key === 'T') {
+        if (timetableOpen) setTimetableOpen(false);
+        else openTimetable();
         return;
       }
-      if (game.phase === 'playing' && !game.phoneOpen && !game.sleepingNextMorning) {
+      if (
+        game.phase === 'playing' &&
+        !anyOverlayOpen &&
+        !game.sleepingNextMorning
+      ) {
         if (e.key === '1') {
           handleSelectDestination('classroom');
         } else if (e.key === '2' && !tutorialActive) {
@@ -397,10 +464,15 @@ export default function App() {
     game.phase,
     game.phoneOpen,
     game.sleepingNextMorning,
+    helpOpen,
+    timetableOpen,
+    anyOverlayOpen,
     tutorialActive,
     handleSelectDestination,
     openPhone,
     closePhone,
+    openHelp,
+    openTimetable,
     toggleMute,
   ]);
 
@@ -413,13 +485,20 @@ export default function App() {
       isRollCall: slot.isRollCall,
       rollCallHint: slot.rollCallHint,
       isCancelled: slot.isCancelled,
+      knowsCancellation,
       tutorialActive,
       interactive:
-        game.phase === 'playing' && !game.phoneOpen && !game.sleepingNextMorning,
+        game.phase === 'playing' && !anyOverlayOpen && !game.sleepingNextMorning,
       lastFeedback: game.lastFeedback,
     }),
-    [game, slot, tutorialActive]
+    [game, slot, knowsCancellation, tutorialActive, anyOverlayOpen]
   );
+
+  // Live "What If?" previews for Classroom & Library buttons
+  const currentRec = game.attendance[slot.subject];
+  const attendPreview = getBunkMeter(currentRec.attended + 1, currentRec.held + 1);
+  const skipPreview = getBunkMeter(currentRec.attended, currentRec.held + 1);
+  const showKnownFreeSlot = slot.isCancelled && knowsCancellation;
 
   if (game.phase === 'result' && game.ending) {
     return (
@@ -455,6 +534,8 @@ export default function App() {
           unreadCount={unreadCount}
           muted={game.muted}
           onOpenPhone={openPhone}
+          onOpenTimetable={openTimetable}
+          onOpenHelp={() => openHelp('rules')}
           onToggleMute={toggleMute}
         />
       )}
@@ -472,7 +553,7 @@ export default function App() {
           {/* Title overlay directly over animated dawn campus */}
           {game.phase === 'title' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-gradient-to-b from-[#14213d]/25 via-[#14213d]/10 to-[#14213d]/45 p-4 text-center">
-              <div className="rounded-2xl bg-[#faf8f4]/92 backdrop-blur-xs border border-[#d8d1c4] shadow-xl px-6 py-6 sm:px-10 sm:py-8 max-w-md w-full">
+              <div className="rounded-2xl bg-[#faf8f4]/94 backdrop-blur-xs border border-[#d8d1c4] shadow-xl px-6 py-6 sm:px-10 sm:py-8 max-w-md w-full">
                 <p className="text-xs font-semibold text-[#b45309] mb-1">
                   Can you skip this one?
                 </p>
@@ -482,6 +563,7 @@ export default function App() {
                 <p className="mt-2.5 text-sm text-[#334155]">
                   Hold 75% attendance across 4 subjects and ship your project by Friday.
                 </p>
+
                 <button
                   type="button"
                   onClick={handleStartFromTitle}
@@ -490,62 +572,110 @@ export default function App() {
                   <Play className="w-5 h-5 fill-current" aria-hidden="true" />
                   <span>PLAY</span>
                 </button>
-              </div>
 
-              <button
-                type="button"
-                onClick={toggleMute}
-                className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#faf8f4]/90 hover:bg-white text-[#14213d] text-xs font-semibold border border-[#d8d1c4] cursor-pointer"
-              >
-                {game.muted ? (
-                  <>
-                    <VolumeX className="w-4 h-4" aria-hidden="true" />
-                    <span>Sound off</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-4 h-4" aria-hidden="true" />
-                    <span>Sound on</span>
-                  </>
+                <div className="mt-3 flex items-center justify-center gap-4 text-xs font-semibold text-[#525d73]">
+                  <button
+                    type="button"
+                    onClick={() => openHelp('rules')}
+                    className="inline-flex items-center gap-1 hover:text-[#14213d] transition-colors cursor-pointer"
+                  >
+                    <CircleHelp className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>How to Play</span>
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => openHelp('controls')}
+                    className="hover:text-[#14213d] transition-colors cursor-pointer"
+                  >
+                    Controls
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    className="inline-flex items-center gap-1 hover:text-[#14213d] transition-colors cursor-pointer"
+                  >
+                    {game.muted ? (
+                      <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    <span>{game.muted ? 'Muted' : 'Sound'}</span>
+                  </button>
+                </div>
+
+                {playerStats.runs > 0 && (
+                  <p className="mt-3 pt-3 border-t border-[#ece7dc] inline-flex items-center gap-1.5 text-[11px] text-[#525d73]">
+                    <Trophy className="w-3.5 h-3.5 text-[#d97706]" aria-hidden="true" />
+                    <span>
+                      {playerStats.wins}/{playerStats.runs} wins
+                      {playerStats.bestProject > 0
+                        ? ` · Best ${formatProjectUnits(playerStats.bestProject)}/6`
+                        : ''}
+                    </span>
+                  </p>
                 )}
-              </button>
+              </div>
             </div>
           )}
 
+          {/* Subtle toast when new phone chat message arrives */}
+          {phoneToast && game.phase === 'playing' && !anyOverlayOpen && (
+            <button
+              type="button"
+              onClick={openPhone}
+              className="absolute top-3 right-3 inline-flex items-center gap-2 rounded-xl bg-[#14213d]/95 hover:bg-[#1e2f52] text-[#fef3c7] border border-[#d97706] px-3.5 py-2 text-xs font-semibold shadow-lg cursor-pointer transition-colors"
+            >
+              <MessageSquareText className="w-4 h-4 text-[#fbbf24] shrink-0" aria-hidden="true" />
+              <span>{phoneToast}</span>
+            </button>
+          )}
+
           {/* One-short-line playable tutorial banner (Monday Bell 1 only) */}
-          {game.phase === 'playing' && tutorialActive && !game.phoneOpen && (
+          {game.phase === 'playing' && tutorialActive && !anyOverlayOpen && (
             <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex justify-center">
               <div className="rounded-xl bg-[#14213d]/95 text-[#faf8f4] px-4 py-2.5 shadow-lg max-w-md text-center text-xs sm:text-sm font-medium border border-[#d97706]">
-                Maths is below 75% — <strong className="text-[#fbbf24]">{mathsMeter.fullLabel}</strong>. Tap Classroom to walk there.
+                Maths is below 75% —{' '}
+                <strong className="text-[#fbbf24]">{mathsMeter.fullLabel}</strong>. Tap Classroom to walk there.
               </div>
             </div>
           )}
 
           {/* Brief sleeping-through toast after all-nighter */}
           {asleepBanner && (
-            <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-xl bg-[#0f172a]/95 text-[#fef3c7] border border-[#d97706] px-4 py-2.5 text-sm font-semibold shadow-lg text-center">
+            <div
+              role="status"
+              aria-live="polite"
+              className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-xl bg-[#0f172a]/95 text-[#fef3c7] border border-[#d97706] px-4 py-2.5 text-sm font-semibold shadow-lg text-center"
+            >
               {asleepBanner}
             </div>
           )}
         </div>
       </main>
 
-      {/* Bottom quick-action buttons (especially great on 360px phone screens + keyboard hints) */}
+      {/* Bottom quick-action buttons with live "What If?" attendance previews */}
       {(game.phase === 'playing' || game.phase === 'walking') && (
         <footer className="shrink-0 bg-[#faf8f4] border-t border-[#d8d1c4] px-3 py-2 sm:px-4">
           <div className="max-w-[1060px] mx-auto grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              disabled={game.phase !== 'playing' || game.phoneOpen || game.sleepingNextMorning}
+              disabled={game.phase !== 'playing' || anyOverlayOpen || game.sleepingNextMorning}
               onClick={() => handleSelectDestination('classroom')}
-              className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[48px] rounded-xl bg-[#14213d] hover:bg-[#1e2f52] disabled:opacity-50 text-white font-semibold text-sm transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="flex flex-col items-center justify-center px-3 py-2 min-h-[54px] rounded-xl bg-[#14213d] hover:bg-[#1e2f52] disabled:opacity-50 text-white transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
-              <GraduationCap className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                Classroom · {slot.subject}
+              <span className="inline-flex items-center gap-1.5 font-semibold text-sm leading-tight">
+                <GraduationCap className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">Classroom · {slot.subject}</span>
+                <span className="hidden sm:inline text-xs text-[#cbd5e1] font-mono-num">
+                  [1]
+                </span>
               </span>
-              <span className="hidden sm:inline text-xs text-[#cbd5e1] font-mono-num">
-                [1]
+              <span className="font-mono-num text-[11px] text-[#cbd5e1] leading-tight mt-0.5 truncate max-w-full">
+                {showKnownFreeSlot
+                  ? 'Cancelled — wastes this bell'
+                  : `If attend: ${attendPreview.percentage.toFixed(1)}% · ${attendPreview.shortLabel}`}
               </span>
             </button>
 
@@ -553,17 +683,24 @@ export default function App() {
               type="button"
               disabled={
                 game.phase !== 'playing' ||
-                game.phoneOpen ||
+                anyOverlayOpen ||
                 tutorialActive ||
                 game.sleepingNextMorning
               }
               onClick={() => handleSelectDestination('library')}
-              className="inline-flex items-center justify-center gap-2 px-3 py-2.5 min-h-[48px] rounded-xl bg-[#d97706] hover:bg-[#b45309] disabled:opacity-45 text-white font-semibold text-sm transition-colors cursor-pointer disabled:cursor-not-allowed"
+              className="flex flex-col items-center justify-center px-3 py-2 min-h-[54px] rounded-xl bg-[#d97706] hover:bg-[#b45309] disabled:opacity-45 text-white transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
-              <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">Library · +1 Project</span>
-              <span className="hidden sm:inline text-xs text-[#fef3c7] font-mono-num">
-                [2]
+              <span className="inline-flex items-center gap-1.5 font-semibold text-sm leading-tight">
+                <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">Library · +1 Project</span>
+                <span className="hidden sm:inline text-xs text-[#fef3c7] font-mono-num">
+                  [2]
+                </span>
+              </span>
+              <span className="font-mono-num text-[11px] text-[#fef3c7] leading-tight mt-0.5 truncate max-w-full">
+                {showKnownFreeSlot
+                  ? 'Free +1 slot! Zero penalty'
+                  : `If skip: ${slot.subject} ${skipPreview.percentage.toFixed(1)}% · ${skipPreview.status === 'danger' ? 'below 75%' : skipPreview.shortLabel}`}
               </span>
             </button>
           </div>
@@ -598,6 +735,24 @@ export default function App() {
         open={game.phoneOpen}
         messages={visibleMessages}
         onClose={closePhone}
+      />
+
+      {/* Week timetable planner (pauses timer) */}
+      <TimetableModal
+        open={timetableOpen}
+        day={game.day}
+        bell={game.bell}
+        attendance={game.attendance}
+        history={game.history}
+        knowsCancellation={knowsCancellation}
+        onClose={() => setTimetableOpen(false)}
+      />
+
+      {/* How to play & controls guide (pauses timer) */}
+      <HelpModal
+        open={helpOpen}
+        initialTab={helpTab}
+        onClose={() => setHelpOpen(false)}
       />
     </div>
   );
