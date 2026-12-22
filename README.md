@@ -1,28 +1,40 @@
-# One More Bunk
+# One More Bunk - Can you skip this one?
 
-> **Can you skip this one?**
+A 2.5D browser strategy game about the balancing act every college student deals with: keeping at least **75% attendance** in every subject while finding enough hours to finish a Friday project.
 
-A 2.5D browser strategy game about the real balancing act every college student faces: **keeping at least 75% attendance in every subject while finding time to ship your Friday project.**
+Built for **Larpathon** using Vite, TypeScript, React, Tailwind CSS, Phaser 3 (100% code-drawn art, no external image assets), WebAudio synthesized sound effects, and Vitest.
 
-Built for **LARPATHON** with Vite, TypeScript, React, Tailwind CSS, Phaser 3 (100% code-drawn art, zero external assets), WebAudio procedural sound effects, and Vitest unit tests.
+## Problem & Solution
 
-## The Problem & Solution
-- **Problem:** Students juggle strict 75% attendance cutoffs across multiple subjects while trying to finish projects, hackathons, and labs.
-- **Solution shown:** Know your exact *bunk meter* per subject (`You can miss floor(4a/3) - t` when safe, or `Attend next 3t - 4a in a row` when below 75%), preview the exact post-choice attendance percentage before deciding, and plan the full week using the interactive Timetable Planner.
+- **The problem:** Most colleges enforce a strict 75% attendance cutoff per subject. When a project deadline lands in the same week, students end up guessing which classes are safe to miss and accidentally risk detention.
+- **The solution shown in play:** Replace guesswork with a live **bunk meter** for every subject, preview the exact post-choice percentage before committing to a bell, and plan the whole week around real buffers and cancelled slots.
 
-## How to Play
-1. **Classroom (`1`)** — Attend the current subject (`held +1`, `attended +1`). After arriving, you get a 2-second lecture moment to **Stay (`S`)** (default) or **Sneak out (`E`)** (`+0.5` project, risky during surprise roll calls!).
-2. **Library (`2`)** — Skip class to work on your project (`+1` project unit, class marked absent unless it was cancelled).
-3. **In-game Phone (`P`)** — Opens the class group chat and pauses the 8-second timer. Check it for hints about surprise roll calls and cancelled classes (Thu Bell 1 DSA is cancelled!). Once read, the campus roof badge updates to show `FREE`.
-4. **Week Planner (`T`)** — Opens the live Mon–Fri timetable with your current bunk buffers and discovered cancellations (pauses timer).
-5. **Night Choice (Mon–Thu)** — Choose **Sleep** or pull an **All-nighter** (`+1` project unit, but you sleep through the next morning's first bell unless it is cancelled).
-6. **Goal:** Finish Friday with **all 4 subjects >= 75%** and **project >= 6 units** (`SAFE + SHIPPED`).
+## Key Features
+
+- **Animated Loader & Full Home Screen:** Opens with a ringing-bell loader into a full campus lobby with the **How to Play** and **Controls** panel visible right on load.
+- **Code-Drawn 2.5D Campus:** Angled walkways, extruded buildings (Classroom, Library, Hostel, and scenery-only Canteen), drop shadows, depth sorting by `y`, drifting clouds, swaying trees, rising chai steam, twinkling night stars, and celebratory particle bursts.
+- **Live Bunk Meter (Exact Integer Math):** Displays how many classes you can safely miss or must attend in a row without floating-point rounding drift.
+- **What-If Choice Previews:** Classroom and Library buttons show the exact attendance percentage after your choice before you click.
+- **Sneak Out & Surprise Roll Calls:** After entering class, a 2-second lecture moment lets you stay or sneak out for `+0.5` project. Watch for classmate hints on roll-call bells.
+- **In-Game Phone Chat & Cancelled Slots:** Opening the class group chat pauses the 8-second timer. Reading the CR's Thursday cancellation notice updates the Classroom roof badge to `FREE` so you can convert that slot into a zero-penalty library session.
+- **Week Timetable Planner:** Open the full Mon-Fri schedule anytime (`T`) to track completed bells and plan ahead with live subject buffers.
+- **Night Choice (Mon-Thu):** Choose between sleeping or pulling an all-nighter (`+1` project now, sleep through next morning's first bell unless it is cancelled).
+- **Endings & Post-Run Insights:** Three distinct endings (**SAFE + SHIPPED**, **SAFE, NOT SHIPPED**, **DETAINED**), rubber stamp reveal, full week timeline, biggest mistake breakdown, personal run/win/streak stats, and clipboard share text.
+- **Check My Real Attendance:** Browser-only calculator (`localStorage`) where players enter their own attended and held counts with whole-number and `attended <= held` validation.
+
+## Bunk Meter Formula
+
+For `a` attended classes out of `t` held classes (checked with exact integer comparison `4 * a >= 3 * t`):
+
+- **Safe (`a / t >= 0.75`):** You can miss `floor(4a / 3) - t` classes.
+- **Below 75% (`a / t < 0.75`):** Attend the next `3t - 4a` classes in a row.
 
 ## Controls
+
 | Key / Input | Action |
-|---|---|
-| `1` or Tap Classroom | Walk to Classroom (current subject) |
-| `2` or Tap Library | Walk to Library (`+1` project unit) |
+| --- | --- |
+| `1` or click Classroom | Walk to Classroom (current subject) |
+| `2` or click Library | Walk to Library (`+1` project unit) |
 | `S` / `Enter` | Stay in class during 2s lecture moment |
 | `E` / `Space` | Sneak out early (`+0.5` project, risky during roll call) |
 | `P` | Open / close Phone group chat (pauses timer) |
@@ -31,25 +43,65 @@ Built for **LARPATHON** with Vite, TypeScript, React, Tailwind CSS, Phaser 3 (10
 | `M` | Toggle WebAudio sound effects mute |
 | `Esc` | Close any open modal or drawer |
 
-### Endings
-- **SAFE + SHIPPED** — All subjects >= 75% and project >= 6 units (win).
-- **SAFE, NOT SHIPPED** — Attendance survived, project unfinished.
-- **DETAINED** — Any subject ended below 75%.
+Touch targets are sized for phones (`>= 44px`), and the layout scales smoothly from `360px` mobile screens to wide desktop monitors.
 
-### Check My Real Attendance
-After any run, open **Check my real attendance** to enter your own attended and held counts. Data is stored strictly in your browser (`localStorage`), validates whole numbers with `attended <= held`, and calculates your exact bunk meter. *(Note: college rules can differ for labs, medical leave, or rounding.)*
+## Starting State & Timetable
 
-## Production Polish
-- **Live What-If Previews:** Both Classroom and Library buttons show the exact resulting attendance percentage before you commit.
-- **Interactive Campus World:** Code-drawn 2.5D buildings with drop shadows, y-sorting, swinging brass bell, drifting leaves, twinkling night stars, rising canteen chai steam, celebratory particle bursts, and phone-synced roof cancellation badges.
-- **Personal Stats & Error Boundary:** Browser-local run/win/streak tracker plus a React Error Boundary to keep the game resilient under any edge case.
-- **Zero External Assets:** All graphics drawn via Phaser 3 Canvas/WebGL shapes; all sound effects synthesized via WebAudio.
+| Subject | Start | Percentage | Starting Buffer |
+| --- | --- | --- | --- |
+| Maths | 14 / 19 | 73.6% | Attend next 1 in a row |
+| DBMS | 16 / 20 | 80.0% | You can miss 1 |
+| OS | 15 / 20 | 75.0% | You can miss 0 |
+| DSA | 18 / 21 | 85.7% | You can miss 3 |
+
+| Day | Bell 1 (9:00 AM) | Bell 2 (11:00 AM) | Bell 3 (2:00 PM) |
+| --- | --- | --- | --- |
+| Mon | Maths | DSA | DBMS |
+| Tue | OS | Maths (roll call) | DSA |
+| Wed | DBMS | OS | Maths |
+| Thu | DSA (cancelled) | DBMS | OS |
+| Fri | Maths | OS (roll call) | DBMS |
 
 ## Run Locally
+
 ```bash
 npm install
-npm run dev       # Start local dev server on port 3000
-npm test          # Run Vitest unit tests
-npm run build     # Static production build into dist/
-npm run lint      # TypeScript type-check
+npm run dev      # Start dev server on port 3000
+npm test         # Run Vitest unit tests
+npm run lint     # TypeScript type-check (tsc --noEmit)
+npm run build    # Production build into dist/
 ```
+
+## Deploy to Vercel
+
+The repository includes `vercel.json` pre-configured for a static Vite build (`dist/`):
+
+1. Push this project to a public GitHub repository.
+2. Import the repository in Vercel.
+3. Keep the default Vite settings (`npm run build`, output directory `dist`) and click **Deploy**.
+
+## Project Structure
+
+```text
+public/
+  favicon.svg              Custom campus bell favicon
+src/
+  audio/sound.ts           WebAudio procedural sound synthesizer with mute support
+  components/              HUD, HomeScreen, LoadingScreen, HelpModal, TimetableModal,
+                           PhoneDrawer, LectureModal, NightChoiceModal, ResultScreen,
+                           AttendanceCalculator, HookSequence, ErrorBoundary
+  game/
+    CampusScene.ts         Code-drawn 2.5D Phaser 3 campus world and animations
+    PhaserCanvas.tsx       Responsive React wrapper for Phaser 3
+  logic/
+    constants.ts           Subjects, timetable, roll calls, cancellations, chat messages
+    rules.ts               Pure game rules, bunk meter math, endings, mistake analysis
+    stats.ts               Browser-local run/win/streak stats and run breakdown
+    types.ts               Shared TypeScript types
+    __tests__/rules.test.ts Vitest suite verifying bunk meter, events, and all 3 endings
+```
+
+## Notes
+
+- All game data, mute preference, player stats, and real attendance inputs stay locally in the browser (`localStorage`). No backend or login is required.
+- Attendance rules vary by college (lab weights, medical leave, rounding), which the real attendance calculator explicitly notes.

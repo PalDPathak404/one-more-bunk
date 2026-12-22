@@ -487,7 +487,7 @@ export function buildShareText(
   url: string = SHARE_URL_FALLBACK
 ): string {
   const stamp = getEndingStampText(ending).title;
-  return `ONE MORE BUNK — ${stamp}\nProject: ${formatProjectUnits(project)}/${PROJECT_GOAL} units\nCan you keep 75% and ship by Friday?\n${url}`;
+  return `ONE MORE BUNK - ${stamp}\nProject: ${formatProjectUnits(project)}/${PROJECT_GOAL} units\nCan you keep 75% and ship by Friday?\n${url}`;
 }
 
 export function applyNightDecisionToState(
